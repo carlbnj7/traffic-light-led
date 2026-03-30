@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Traffic Light Controller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;600;800&display=swap" rel="stylesheet">
+<style>
+  /* ── Design System ── */
+  :root {
+    --bg:        #0c0d10;
+    --surface:   #14161c;
+    --border:    #1f2330;
+    --muted:     #3a3f55;
+    --text:      #dde2f0;
+    --dim:       #6b738f;
+    --accent:    #4f6ef7;
+
+    --red-live:  #ff3b3b;
+    --red-glow:  rgba(255,59,59,.45);
+    --red-off:   #2a1616;
+
+    --yel-live:  #ffc120;
+    --yel-glow:  rgba(255,193,32,.40);
+    --yel-off:   #262010;
+
+    --grn-live:  #2ee86e;
+    --grn-glow:  rgba(46,232,110,.40);
+    --grn-off:   #0f2217;
+
+    --r: .22s cubic-bezier(.4,0,.2,1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Barlow Condensed', sans-serif;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+    /* subtle dot-grid background */
+    background-image: radial-gradient(circle, #1e2130 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    user-select: none;
+  }
+  header h1 {
+    font-size: clamp(1.6rem, 5vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  header h1 span { color: var(--accent); }
+  header p {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .72rem;
+    color: var(--dim);
+    letter-spacing: .15em;
+    margin-top: .3rem;
+  }
+
+  /* ── Status bar ── */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .72rem;
+    color: var(--dim);
+    margin-bottom: 2rem;
+    letter-spacing: .08em;
+  }
+  #status-bar .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background var(--r), box-shadow var(--r);
+    flex-shrink: 0;
+  }
+  #status-bar.ok .dot  { background: var(--grn-live); box-shadow: 0 0 6px var(--grn-live); }
+  #status-bar.err .dot { background: var(--red-live); box-shadow: 0 0 6px var(--red-live); }
+
+  /* ── Main layout ── */
+  .layout {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2rem;
+    width: 100%;
+    max-width: 720px;
+    align-items: start;
+  }
+  @media (max-width: 540px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* ── Traffic-light housing ── */
+  .housing {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 2.5rem;
+    padding: 1.4rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2rem;
+    width: 108px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);
+    position: relative;
+  }
+  /* pole */
+  .housing::after {
+    content: '';
+    position: absolute;
+    bottom: -36px; left: 50%;
+    transform: translateX(-50%);
+    width: 10px; height: 38px;
+    background: var(--border);
+    border-radius: 0 0 4px 4px;
+  }
+  /* base */
+  .housing::before {
+    content: '';
+    position: absolute;
+    bottom: -46px; left: 50%;
+    transform: translateX(-50%);
+    width: 44px; height: 10px;
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  .bulb {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.06);
+    transition: background var(--r), box-shadow var(--r);
+    position: relative;
+  }
+  /* glare */
+  .bulb::after {
+    content: '';
+    position: absolute;
+    top: 10px; left: 10px;
+    width: 20px; height: 12px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.18);
+    transform: rotate(-30deg);
+    transition: opacity var(--r);
+    opacity: 0;
+  }
+  .bulb.on::after { opacity: 1; }
+
+  .bulb.red  { background: var(--red-off); }
+  .bulb.yel  { background: var(--yel-off); }
+  .bulb.grn  { background: var(--grn-off); }
+
+  .bulb.red.on  { background: var(--red-live); box-shadow: 0 0 24px 8px var(--red-glow), 0 0 4px 2px var(--red-live) inset; }
+  .bulb.yel.on  { background: var(--yel-live); box-shadow: 0 0 24px 8px var(--yel-glow), 0 0 4px 2px var(--yel-live) inset; }
+  .bulb.grn.on  { background: var(--grn-live); box-shadow: 0 0 24px 8px var(--grn-glow), 0 0 4px 2px var(--grn-live) inset; }
+
+  /* pulse animation when on */
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.78} }
+  .bulb.on { animation: pulse 1.8s ease-in-out infinite; }
+
+  /* ── Controls panel ── */
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+
+  .section-label {
+    font-size: .65rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: .1rem;
+  }
+
+  /* Mode toggle */
+  .mode-row {
+    display: flex;
+    gap: .6rem;
+  }
+  .mode-btn {
+    flex: 1;
+    padding: .65rem .8rem;
+    border-radius: .6rem;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--dim);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: .85rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all var(--r);
+  }
+  .mode-btn:hover { border-color: var(--accent); color: var(--text); }
+  .mode-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(79,110,247,.4);
+  }
+  .mode-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Light toggle buttons */
+  .light-controls {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+  }
+  .light-btn {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    padding: .7rem 1rem;
+    border-radius: .7rem;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    transition: all var(--r);
+    position: relative;
+    overflow: hidden;
+  }
+  .light-btn:hover:not(:disabled) { border-color: var(--muted); }
+  .light-btn:disabled { opacity: .38; cursor: not-allowed; }
+
+  .light-btn .swatch {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    transition: box-shadow var(--r);
+  }
+  .light-btn .btn-label {
+    font-size: .9rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    transition: color var(--r);
+    flex: 1;
+  }
+  .light-btn .toggle-pill {
+    width: 36px; height: 20px;
+    border-radius: 10px;
+    background: var(--muted);
+    position: relative;
+    transition: background var(--r);
+    flex-shrink: 0;
+  }
+  .light-btn .toggle-pill::after {
+    content: '';
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform var(--r);
+  }
+
+  /* Red active */
+  .light-btn.red-btn.active  { border-color: var(--red-live); }
+  .light-btn.red-btn.active .swatch  { background: var(--red-live); box-shadow: 0 0 10px var(--red-glow); }
+  .light-btn.red-btn.active .btn-label { color: var(--red-live); }
+  .light-btn.red-btn.active .toggle-pill { background: var(--red-live); }
+  .light-btn.red-btn.active .toggle-pill::after { transform: translateX(16px); }
+  .light-btn.red-btn .swatch  { background: var(--red-off); }
+
+  /* Yellow active */
+  .light-btn.yel-btn.active  { border-color: var(--yel-live); }
+  .light-btn.yel-btn.active .swatch  { background: var(--yel-live); box-shadow: 0 0 10px var(--yel-glow); }
+  .light-btn.yel-btn.active .btn-label { color: var(--yel-live); }
+  .light-btn.yel-btn.active .toggle-pill { background: var(--yel-live); }
+  .light-btn.yel-btn.active .toggle-pill::after { transform: translateX(16px); }
+  .light-btn.yel-btn .swatch  { background: var(--yel-off); }
+
+  /* Green active */
+  .light-btn.grn-btn.active  { border-color: var(--grn-live); }
+  .light-btn.grn-btn.active .swatch  { background: var(--grn-live); box-shadow: 0 0 10px var(--grn-glow); }
+  .light-btn.grn-btn.active .btn-label { color: var(--grn-live); }
+  .light-btn.grn-btn.active .toggle-pill { background: var(--grn-live); }
+  .light-btn.grn-btn.active .toggle-pill::after { transform: translateX(16px); }
+  .light-btn.grn-btn .swatch  { background: var(--grn-off); }
+
+  /* ── Info bar ── */
+  .info-bar {
+    margin-top: .4rem;
+    padding: .7rem 1rem;
+    border-radius: .6rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .68rem;
+    color: var(--dim);
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .info-bar span { white-space: nowrap; }
+
+  /* ── Auto indicator ── */
+  .auto-badge {
+    display: none;
+    align-items: center;
+    gap: .5rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .7rem;
+    color: var(--accent);
+    letter-spacing: .1em;
+  }
+  .auto-badge.visible { display: flex; }
+  .auto-badge .spin {
+    width: 10px; height: 10px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 5rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .62rem;
+    color: var(--muted);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Traffic <span>Light</span> Control</h1>
+  <p>ESP32 · SUPABASE REALTIME · REST API</p>
+</header>
+
+<div id="status-bar">
+  <div class="dot"></div>
+  <span id="status-text">Connecting…</span>
+</div>
+
+<div class="layout">
+
+  <!-- Traffic Light Visual -->
+  <div>
+    <div class="housing">
+      <div class="bulb red"  id="b-red"></div>
+      <div class="bulb yel"  id="b-yel"></div>
+      <div class="bulb grn"  id="b-grn"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="panel">
+
+    <div>
+      <div class="section-label">Mode</div>
+      <div class="mode-row">
+        <button class="mode-btn active" id="btn-manual" onclick="setMode('manual')">Manual</button>
+        <button class="mode-btn"        id="btn-auto"   onclick="setMode('auto')">Auto</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Lights</div>
+      <div class="light-controls">
+        <button class="light-btn red-btn" id="ctrl-red" onclick="toggleLight('red')">
+          <div class="swatch"></div>
+          <span class="btn-label">Red</span>
+          <div class="toggle-pill"></div>
+        </button>
+        <button class="light-btn yel-btn" id="ctrl-yel" onclick="toggleLight('yellow')">
+          <div class="swatch"></div>
+          <span class="btn-label">Yellow</span>
+          <div class="toggle-pill"></div>
+        </button>
+        <button class="light-btn grn-btn" id="ctrl-grn" onclick="toggleLight('green')">
+          <div class="swatch"></div>
+          <span class="btn-label">Green</span>
+          <div class="toggle-pill"></div>
+        </button>
+      </div>
+
+      <div class="auto-badge" id="auto-badge">
+        <div class="spin"></div>
+        AUTO SEQUENCE RUNNING — ESP32 CONTROLS
+      </div>
+    </div>
+
+    <div class="info-bar">
+      <span>POLL: <span id="poll-cnt">0</span></span>
+      <span>LAST SYNC: <span id="last-sync">—</span></span>
+      <span>MODE: <span id="mode-label">—</span></span>
+    </div>
+
+  </div>
+</div>
+
+<footer>xyihdtagtxfscdvoeczk.supabase.co · traffic_light_controls</footer>
+
+<script>
+// ── Config ────────────────────────────────────────────
+const SUPABASE_URL = 'https://xyihdtagtxfscdvoeczk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_mONnPmhmEXRYASBUySpnLA_bMWBzDz3';
+const HEADERS = {
+  'apikey':        SUPABASE_KEY,
+  'Authorization': 'Bearer ' + SUPABASE_KEY,
+  'Content-Type':  'application/json',
+};
+const POLL_MS = 1500;   // poll every 1.5 s
+
+// ── DOM refs ──────────────────────────────────────────
+const bRed  = document.getElementById('b-red');
+const bYel  = document.getElementById('b-yel');
+const bGrn  = document.getElementById('b-grn');
+const cRed  = document.getElementById('ctrl-red');
+const cYel  = document.getElementById('ctrl-yel');
+const cGrn  = document.getElementById('ctrl-grn');
+const mManual = document.getElementById('btn-manual');
+const mAuto   = document.getElementById('btn-auto');
+const autoBadge = document.getElementById('auto-badge');
+const statusBar = document.getElementById('status-bar');
+const statusTxt = document.getElementById('status-text');
+const pollCnt   = document.getElementById('poll-cnt');
+const lastSync  = document.getElementById('last-sync');
+const modeLabel = document.getElementById('mode-label');
+
+// ── Local state ───────────────────────────────────────
+let state = { red: false, yellow: false, green: false, mode: 'manual' };
+let polls = 0;
+let pendingPatch = false;   // debounce guard
+
+// ── Render UI from state object ───────────────────────
+function renderState(s) {
+  // Bulbs
+  bRed.classList.toggle('on', s.red);
+  bYel.classList.toggle('on', s.yellow);
+  bGrn.classList.toggle('on', s.green);
+
+  // Control button active states
+  cRed.classList.toggle('active', s.red);
+  cYel.classList.toggle('active', s.yellow);
+  cGrn.classList.toggle('active', s.green);
+
+  // Mode buttons
+  const isAuto = s.mode === 'auto';
+  mManual.classList.toggle('active', !isAuto);
+  mAuto.classList.toggle('active',  isAuto);
+  autoBadge.classList.toggle('visible', isAuto);
+
+  // Disable manual controls in auto mode
+  [cRed, cYel, cGrn].forEach(b => b.disabled = isAuto);
+
+  // Info bar
+  modeLabel.textContent = s.mode.toUpperCase();
+  lastSync.textContent  = new Date().toLocaleTimeString();
+  pollCnt.textContent   = ++polls;
+}
+
+// ── Status bar helpers ────────────────────────────────
+function setStatus(ok, msg) {
+  statusBar.className = ok ? 'ok' : 'err';
+  statusTxt.textContent = msg;
+}
+
+// ── Supabase helpers ──────────────────────────────────
+async function fetchRow() {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/traffic_light_controls?id=eq.1&select=red,yellow,green,mode`,
+    { headers: HEADERS }
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data.length) throw new Error('Row not found');
+  return data[0];
+}
+
+async function patchRow(payload) {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/traffic_light_controls?id=eq.1`,
+    {
+      method: 'PATCH',
+      headers: { ...HEADERS, 'Prefer': 'return=minimal' },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw new Error(`PATCH HTTP ${res.status}`);
+}
+
+// ── Poll loop ─────────────────────────────────────────
+async function poll() {
+  try {
+    const row = await fetchRow();
+    state = row;
+    renderState(state);
+    setStatus(true, 'Connected — Supabase OK');
+  } catch (e) {
+    setStatus(false, `Error: ${e.message}`);
+  }
+}
+
+// ── User actions ──────────────────────────────────────
+async function toggleLight(color) {
+  if (state.mode !== 'manual' || pendingPatch) return;
+  pendingPatch = true;
+
+  const next = !state[color];
+  state[color] = next;         // optimistic update
+  renderState(state);
+
+  try {
+    await patchRow({ [color]: next });
+  } catch (e) {
+    state[color] = !next;      // revert on failure
+    renderState(state);
+    setStatus(false, `Patch failed: ${e.message}`);
+  } finally {
+    pendingPatch = false;
+  }
+}
+
+async function setMode(mode) {
+  if (state.mode === mode || pendingPatch) return;
+  pendingPatch = true;
+
+  const prev = state.mode;
+  state.mode = mode;
+  renderState(state);
+
+  // When switching to manual, turn all lights off
+  const extra = mode === 'manual' ? { red: false, yellow: false, green: false } : {};
+
+  try {
+    await patchRow({ mode, ...extra });
+    if (mode === 'manual') {
+      state.red = false; state.yellow = false; state.green = false;
+      renderState(state);
+    }
+  } catch (e) {
+    state.mode = prev;
+    renderState(state);
+    setStatus(false, `Mode change failed: ${e.message}`);
+  } finally {
+    pendingPatch = false;
+  }
+}
+
+// ── Boot ──────────────────────────────────────────────
+poll();
+setInterval(poll, POLL_MS);
+</script>
+</body>
+</html>
